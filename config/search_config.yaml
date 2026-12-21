@@ -1,0 +1,70 @@
+project:
+  slug: "2026_genai_scaffolding_vs_crutch"
+  title_en: "Scaffolding or Crutch? A Multilevel Meta-Analysis Separating Guardrails and Unassisted Assessment in Generative AI-Supported Learning, Integrated with Cross-National Education Indicators"
+  title_ja: "生成AI学習支援は「学習の足場」か「松葉杖」か：ガードレール有無・テスト時点（支援あり vs. なし）を分離した多層メタ分析と国際教育統計のクロスレベル検証"
+  mode: "pilot"  # "pilot" or "full"
+  random_seed: 42
+
+literature_search:
+  publication_year_min: 2022
+  publication_month_min: 11
+  publication_year_max: 2026
+  databases:
+    - "OpenAlex API (filter + select)"
+    - "Semantic Scholar"
+    - "PubMed / PMC"
+    - "Crossref"
+    - "arXiv"
+    - "PsyArXiv"
+    - "J-STAGE"
+  retraction_screening: true
+  query_terms:
+    intervention:
+      - "generative AI"
+      - "ChatGPT"
+      - "LLM"
+      - "AI tutor"
+    outcome:
+      - "learning outcome*"
+      - "academic performance"
+      - "retention"
+      - "exam"
+      - "skill acquisition"
+    mechanism_context:
+      - "cognitive offloading"
+      - "scaffolding"
+      - "guardrail*"
+      - "unassisted"
+      - "delayed"
+    design:
+      - "experiment"
+      - "RCT"
+      - "quasi-experimental"
+
+picos:
+  population: "Secondary, higher-education, and adult learners"
+  intervention_exposure: "Generative AI / LLM learning support coded by guardrail_level (0=unconstrained, 1=prompt-restricted, 2=built-in scaffolding)"
+  outcome: "Separated into (1) assisted practice performance, (2) unassisted immediate posttest, and (3) unassisted delayed retention (>= 1 week)"
+  study_design: "RCT or quasi-experimental studies (Nov 2022 - Dec 2026) reporting M, SD, N (or convertible t/F/d), verified non-retracted"
+  double_coding_min_kappa: 0.80
+
+macro_open_data:
+  merge_key:
+    - "iso3_country_code"
+    - "data_collection_year"
+  fallback_year_lag: 2
+  sources:
+    unesco_uis_sdg4:
+      url: "https://databrowser.uis.unesco.org/documentation/bulk"
+      coverage: "Country x Year CSV bulk download (updated Nov 2026)"
+      variables: ["sdg_4_a_1_school_internet", "sdg_4_1_2_completion_rate"]
+    oecd_pisa_2022:
+      url: "https://www.oecd.org/en/data/datasets/pisa-2022-database.html"
+      coverage: "PISA 2022 participating countries/economies"
+      variables: ["math_baseline", "reading_baseline", "ict_self_directed_learning"]
+
+analysis:
+  r_packages: ["metafor", "clubSandwich"]
+  primary_effect_size: "hedges_g"
+  meta_model: "three_level_reml_with_cr2_rve_separated_outcomes"
+  sensitivity_checks: ["contour_enhanced_funnel", "multilevel_egger", "vevea_hedges_selection_model"]
