@@ -1,0 +1,1 @@
+study_id,doi,first_author,pub_year,pub_month,data_collection_year,iso3_country_code,study_design,education_level,subject_domain,intervention_duration_weeks,genai_tool,guardrail_level,outcome_type,delayed_days,n_treatment,m_treatment,sd_treatment,n_control,m_control,sd_control,alt_stat_type,alt_stat_value,retraction_status,coding_pass,notes

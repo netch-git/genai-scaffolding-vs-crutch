@@ -36,9 +36,16 @@ genai-scaffolding-vs-crutch/
 ├── config/
 │   └── search_config.yaml     # Externalized PRISMA query, PICOS & open-data config
 ├── protocol/
-│   └── proposal.md            # Full research proposal & OSF pre-registration draft
+│   ├── proposal.md            # Full research proposal & OSF pre-registration draft
+│   └── coding_schema.csv      # Extraction column definitions & allowed values
+├── data/
+│   └── templates/
+│       └── study_extraction_template.csv
+├── notebooks/
+│   └── colab_research_pipeline.ipynb  # Google Drive mount, clone/sync & pilot runner
 ├── src/                       # Numbered reproducible pipeline scripts (01_*, 02_*, ...)
-├── scripts/                   # Helper & metadata scripts
+├── scripts/
+│   └── audit_manuscript.py    # Placeholder, AI cliché & abstract length audit
 ├── audited_outputs/
 │   ├── figures/               # Publication-ready 300 DPI figures
 │   └── tables/                # Audited CSV summary tables
@@ -46,8 +53,17 @@ genai-scaffolding-vs-crutch/
 │   ├── _quarto.yml
 │   └── manuscript.qmd         # Single-source manuscript (docx / pdf / tex)
 └── tests/
-    └── test_smoke.py          # Repository & compliance smoke tests
+    ├── test_smoke.py          # Repository & compliance smoke tests
+    └── test_pipeline_prep.py  # Schema, notebook & helper unit tests
 ```
+
+## Google Colab Execution (Drive Clone & Sync)
+
+Open `notebooks/colab_research_pipeline.ipynb` in Google Colab to execute API retrieval, retraction auditing, and tests without consuming local quota:
+
+1. Mounts Google Drive and clones `netch-git/genai-scaffolding-vs-crutch` into `/content/drive/MyDrive/repos/genai-scaffolding-vs-crutch` (or runs `git pull --ff-only` if already cloned and clean).
+2. Reads optional secrets (`OPENALEX_API_KEY`, `CROSSREF_MAILTO`, `GITHUB_TOKEN`) from Colab Secrets.
+3. Runs unit tests, DOI retraction audit (`audited_outputs/tables/doi_retraction_audit.csv`), OpenAlex pilot fetch (`data/raw/`), and manuscript audit.
 
 ## Setup & Verification
 
@@ -56,4 +72,5 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python3 -m unittest discover -s tests -v
+python3 scripts/audit_manuscript.py --allow-draft
 ```
