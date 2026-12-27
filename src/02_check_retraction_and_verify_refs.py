@@ -50,6 +50,21 @@ def fetch_json(url: str, timeout: int = 20) -> dict[str, Any]:
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _format_crossref_authors(authors: list[dict[str, Any]]) -> str:
+    """Format Crossref author list as BibTeX 'Family, Given and ...' string."""
+    parts: list[str] = []
+    for author in authors:
+        family = str(author.get("family") or "").strip()
+        given = str(author.get("given") or "").strip()
+        if family and given:
+            parts.append(f"{family}, {given}")
+        elif family:
+            parts.append(family)
+        elif author.get("name"):
+            parts.append(str(author["name"]).strip())
+    return " and ".join(parts)
+
+
 def audit_single_doi(doi: str) -> dict[str, Any]:
     """Check one DOI against Crossref and OpenAlex for existence and updates."""
     norm = clean_doi(doi)
@@ -59,6 +74,11 @@ def audit_single_doi(doi: str) -> dict[str, Any]:
         "crossref_found": False,
         "crossref_title": "",
         "crossref_year": "",
+        "crossref_authors": "",
+        "crossref_journal": "",
+        "crossref_volume": "",
+        "crossref_issue": "",
+        "crossref_pages": "",
         "crossref_update_types": "",
         "openalex_found": False,
         "openalex_is_retracted": "",
@@ -84,6 +104,12 @@ def audit_single_doi(doi: str) -> dict[str, Any]:
         )
         if date_parts and date_parts[0]:
             result["crossref_year"] = date_parts[0][0]
+        result["crossref_authors"] = _format_crossref_authors(cr_data.get("author") or [])
+        containers = cr_data.get("container-title") or []
+        result["crossref_journal"] = containers[0] if containers else ""
+        result["crossref_volume"] = str(cr_data.get("volume") or "").strip()
+        result["crossref_issue"] = str(cr_data.get("issue") or "").strip()
+        result["crossref_pages"] = str(cr_data.get("page") or cr_data.get("article-number") or "").strip()
         updates = cr_data.get("update-to") or []
         update_types = sorted({str(u.get("type", "")).lower() for u in updates if u.get("type")})
         result["crossref_update_types"] = ";".join(update_types)
@@ -117,6 +143,73 @@ def audit_single_doi(doi: str) -> dict[str, Any]:
     return result
 
 
+def _make_bibtex_key(row: dict[str, Any]) -> str:
+    """Create a deterministic BibTeX citation key (e.g., bastani2025)."""
+    authors = str(row.get("crossref_authors") or "")
+    first_family = authors.split(",")[0].split(" and ")[0].strip() if authors else "ref"
+    clean_family = "".join(ch.lower() for ch in first_family if ch.isalnum()) or "ref"
+    year = str(row.get("crossref_year") or "nd").strip()
+    return f"{clean_family}{year}"
+
+
+def _escape_bibtex(value: str) -> str:
+    """Escape minimal characters problematic inside BibTeX braced fields."""
+    return value.replace("{", "").replace("}", "").strip()
+
+
+def format_bibtex_entry(row: dict[str, Any], cite_key: str | None = None) -> str:
+    """Format one verified Crossref audit row as a BibTeX @article entry."""
+    key = cite_key or _make_bibtex_key(row)
+    fields: list[tuple[str, str]] = []
+    if row.get("crossref_authors"):
+        fields.append(("author", _escape_bibtex(str(row["crossref_authors"]))))
+    if row.get("crossref_title"):
+        fields.append(("title", "{" + _escape_bibtex(str(row["crossref_title"])) + "}"))
+    if row.get("crossref_journal"):
+        fields.append(("journal", _escape_bibtex(str(row["crossref_journal"]))))
+    if row.get("crossref_year"):
+        fields.append(("year", str(row["crossref_year"]).strip()))
+    if row.get("crossref_volume"):
+        fields.append(("volume", str(row["crossref_volume"]).strip()))
+    if row.get("crossref_issue"):
+        fields.append(("number", str(row["crossref_issue"]).strip()))
+    if row.get("crossref_pages"):
+        fields.append(("pages", str(row["crossref_pages"]).strip()))
+    if row.get("doi"):
+        fields.append(("doi", clean_doi(str(row["doi"]))))
+
+    lines = [f"@article{{{key},"]
+    for name, val in fields:
+        lines.append(f"  {name} = {{{val}}},")
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def export_verified_bibtex(rows: list[dict[str, Any]], bib_path: Path) -> int:
+    """Export BibTeX entries ONLY for verified clean/corrected DOIs found in Crossref."""
+    verified = [
+        r
+        for r in rows
+        if r.get("retraction_flag") in ("clean", "corrected") and bool(r.get("crossref_found"))
+    ]
+    used_keys: dict[str, int] = {}
+    entries: list[str] = []
+    for row in verified:
+        base_key = _make_bibtex_key(row)
+        count = used_keys.get(base_key, 0)
+        used_keys[base_key] = count + 1
+        key = base_key if count == 0 else f"{base_key}{chr(ord('a') + count - 1)}"
+        entries.append(format_bibtex_entry(row, cite_key=key))
+
+    bib_path.parent.mkdir(parents=True, exist_ok=True)
+    header = (
+        "% Auto-generated by src/02_check_retraction_and_verify_refs.py\n"
+        "% Contains ONLY Crossref-verified non-retracted (clean/corrected) records.\n\n"
+    )
+    bib_path.write_text(header + "\n\n".join(entries) + ("\n" if entries else ""), encoding="utf-8")
+    return len(entries)
+
+
 def load_dois_from_csv(csv_path: Path, doi_column: str = "doi") -> list[str]:
     """Read unique non-empty DOIs from a CSV file."""
     dois: list[str] = []
@@ -142,6 +235,11 @@ def write_audit_csv(rows: list[dict[str, Any]], output_path: Path) -> None:
         "crossref_found",
         "crossref_title",
         "crossref_year",
+        "crossref_authors",
+        "crossref_journal",
+        "crossref_volume",
+        "crossref_issue",
+        "crossref_pages",
         "crossref_update_types",
         "openalex_found",
         "openalex_is_retracted",
@@ -150,7 +248,7 @@ def write_audit_csv(rows: list[dict[str, Any]], output_path: Path) -> None:
         "error",
     ]
     with output_path.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
 
@@ -161,6 +259,7 @@ def main() -> int:
     parser.add_argument("--doi-column", default="doi")
     parser.add_argument("--dois", nargs="*", default=None, help="Explicit DOI list to check.")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--export-bib", type=Path, default=None, help="Export verified clean/corrected DOIs to BibTeX.")
     parser.add_argument("--seed-proposal", action="store_true", help="Audit seed DOIs from protocol/proposal.md.")
     args = parser.parse_args()
 
@@ -186,6 +285,10 @@ def main() -> int:
 
     write_audit_csv(rows, args.output)
     print(f"[OK] Wrote audit table to {args.output}")
+
+    if args.export_bib is not None:
+        n_exported = export_verified_bibtex(rows, args.export_bib)
+        print(f"[OK] Exported {n_exported} verified BibTeX record(s) to {args.export_bib}")
     return 0
 
 

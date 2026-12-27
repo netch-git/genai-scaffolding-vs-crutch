@@ -6,6 +6,7 @@ import csv
 import importlib.util
 import json
 from pathlib import Path
+import tempfile
 import unittest
 
 
@@ -42,7 +43,7 @@ class TestPreparationArtifacts(unittest.TestCase):
         self.assertTrue(nb_path.is_file(), "Colab notebook missing")
         nb = json.loads(nb_path.read_text(encoding="utf-8"))
         self.assertEqual(nb.get("nbformat"), 4)
-        self.assertGreaterEqual(len(nb.get("cells", [])), 5)
+        self.assertGreaterEqual(len(nb.get("cells", [])), 9)
 
         joined_source = "\n".join(
             "".join(cell.get("source", [])) for cell in nb.get("cells", [])
@@ -52,6 +53,10 @@ class TestPreparationArtifacts(unittest.TestCase):
         self.assertIn("clone", joined_source)
         self.assertIn("pull", joined_source)
         self.assertIn("genai-scaffolding-vs-crutch", joined_source)
+        self.assertIn("03_screen_and_prepare_coding.py", joined_source)
+        self.assertIn("04_merge_macro_education.py", joined_source)
+        self.assertIn("05_compute_effect_sizes_and_meta.R", joined_source)
+        self.assertIn("apply_submission_metadata.py", joined_source)
 
     def test_audit_manuscript_detects_placeholders_and_cliches(self) -> None:
         mod = load_module("audit_manuscript", "scripts/audit_manuscript.py")
@@ -66,7 +71,7 @@ class TestPreparationArtifacts(unittest.TestCase):
         self.assertEqual(clean_report["cliches"], [])
         self.assertEqual(clean_report["abstract_issues"], [])
 
-    def test_openalex_normalize_work_row(self) -> None:
+    def test_openalex_normalize_work_row_and_abstract(self) -> None:
         mod = load_module("fetch_openalex", "src/01_fetch_openalex_pilot.py")
         sample = {
             "id": "https://openalex.org/W123",
@@ -81,12 +86,17 @@ class TestPreparationArtifacts(unittest.TestCase):
             "authorships": [
                 {"author": {"display_name": "A. Author"}, "countries": ["US", "TR"]}
             ],
+            "open_access": {"oa_url": "https://example.org/paper.pdf"},
+            "abstract_inverted_index": {"Generative": [0], "AI": [1], "scaffolds": [2], "learning.": [3]},
         }
         row = mod.normalize_work_row(sample)
         self.assertEqual(row["doi"], "10.1073/pnas.2422633122")
         self.assertEqual(row["author_countries"], "US;TR")
         self.assertEqual(row["journal_source"], "PNAS")
         self.assertFalse(row["is_retracted"])
+        self.assertEqual(row["oa_url"], "https://example.org/paper.pdf")
+        self.assertEqual(row["abstract"], "Generative AI scaffolds learning.")
+        self.assertEqual(mod.reconstruct_abstract(None), "")
 
     def test_retraction_clean_doi(self) -> None:
         mod = load_module("check_retraction", "src/02_check_retraction_and_verify_refs.py")
@@ -98,6 +108,164 @@ class TestPreparationArtifacts(unittest.TestCase):
             mod.clean_doi("DOI:10.3389/feduc.2026.1971476"),
             "10.3389/feduc.2026.1971476",
         )
+
+    def test_export_verified_bibtex_excludes_retracted_and_404(self) -> None:
+        mod = load_module("check_retraction", "src/02_check_retraction_and_verify_refs.py")
+        rows = [
+            {
+                "doi": "10.1073/pnas.2422633122",
+                "crossref_found": True,
+                "crossref_title": "Generative AI without guardrails can harm learning",
+                "crossref_year": 2025,
+                "crossref_authors": "Bastani, Hamsa and Bastani, Osbert",
+                "crossref_journal": "PNAS",
+                "crossref_volume": "122",
+                "crossref_issue": "26",
+                "crossref_pages": "e2422633122",
+                "retraction_flag": "clean",
+            },
+            {
+                "doi": "10.1057/s41599-025-04787-y",
+                "crossref_found": True,
+                "crossref_title": "RETRACTED ARTICLE",
+                "crossref_year": 2025,
+                "crossref_authors": "Wang, X.",
+                "retraction_flag": "retracted",
+            },
+            {
+                "doi": "10.59657/2993-0227.brs.26.041",
+                "crossref_found": False,
+                "crossref_title": "",
+                "retraction_flag": "unknown",
+            },
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            bib_path = Path(td) / "refs.bib"
+            count = mod.export_verified_bibtex(rows, bib_path)
+            content = bib_path.read_text(encoding="utf-8")
+            self.assertEqual(count, 1)
+            self.assertIn("bastani2025", content)
+            self.assertNotIn("s41599-025-04787-y", content)
+            self.assertNotIn("2993-0227", content)
+
+    def test_screen_and_prepare_coding(self) -> None:
+        mod = load_module("screen_coding", "src/03_screen_and_prepare_coding.py")
+        cfg = {
+            "literature_search": {
+                "query_terms": {
+                    "intervention": ["generative AI", "ChatGPT"],
+                    "outcome": ["learning outcome", "exam"],
+                    "design": ["RCT", "quasi-experimental"],
+                }
+            }
+        }
+        raw_rows = [
+            {
+                "doi": "10.1000/keep1",
+                "title": "ChatGPT scaffolding RCT",
+                "first_author": "Alice Smith",
+                "publication_year": "2025",
+                "publication_date": "2025-05-01",
+                "journal_source": "J. Educ.",
+                "is_retracted": "False",
+                "abstract": "This RCT measures exam learning outcome using generative AI.",
+            },
+            {
+                "doi": "https://doi.org/10.1000/keep1",  # duplicate
+                "title": "ChatGPT scaffolding RCT",
+                "first_author": "Alice Smith",
+                "publication_year": "2025",
+                "is_retracted": "False",
+                "abstract": "Duplicate record.",
+            },
+            {
+                "doi": "10.1000/retracted",
+                "title": "Retracted ChatGPT study",
+                "first_author": "Bob Lee",
+                "publication_year": "2024",
+                "is_retracted": "True",
+                "abstract": "RCT exam learning outcome.",
+            },
+            {
+                "doi": "10.1000/exclude_ta",
+                "title": "ChatGPT policy opinion",
+                "first_author": "Carol Kim",
+                "publication_year": "2025",
+                "is_retracted": "False",
+                "abstract": "A conceptual essay discussing institutional ethics.",
+            },
+        ]
+        prisma_rows, candidates = mod.screen_records(raw_rows, cfg, retraction_map={})
+        counts = {r["stage"]: r["count"] for r in prisma_rows}
+        self.assertEqual(counts["identified"], 4)
+        self.assertEqual(counts["duplicates_removed"], 1)
+        self.assertEqual(counts["records_screened"], 3)
+        self.assertEqual(counts["retracted_excluded"], 1)
+        self.assertEqual(counts["title_abstract_excluded"], 1)
+        self.assertEqual(counts["full_text_candidates"], 1)
+        self.assertEqual(len(candidates), 2)
+        self.assertEqual(candidates[0]["screen_status"], "include_full_text_review")
+        self.assertEqual(candidates[1]["screen_status"], "exclude_title_abstract")
+
+    def test_merge_macro_education_fallback_lag(self) -> None:
+        mod = load_module("merge_macro", "src/04_merge_macro_education.py")
+        coded_rows = [
+            {"study_id": "s1", "iso3_country_code": "TUR", "data_collection_year": "2024"},
+            {"study_id": "s2", "iso3_country_code": "JPN", "data_collection_year": "2024"},
+        ]
+        uis_index = {
+            ("TUR", 2023): {"sdg_4_a_1_school_internet": 88.5, "sdg_4_1_2_completion_rate": 91.2},
+        }
+        pisa_index = {
+            "TUR": {"pisa_math_baseline": 453, "pisa_reading_baseline": 456, "pisa_ict_sdl": 0.1},
+            "JPN": {"pisa_math_baseline": 536, "pisa_reading_baseline": 516, "pisa_ict_sdl": -0.2},
+        }
+        merged, audit = mod.merge_macro_datasets(coded_rows, uis_index, pisa_index, fallback_year_lag=2)
+        self.assertEqual(merged[0]["sdg_4_a_1_school_internet"], 88.5)
+        self.assertEqual(merged[0]["uis_matched_year"], 2023)
+        self.assertEqual(merged[0]["uis_year_lag"], -1)
+        self.assertEqual(merged[0]["pisa_math_baseline"], 453)
+        self.assertEqual(merged[1]["sdg_4_a_1_school_internet"], "")
+        self.assertEqual(merged[1]["pisa_math_baseline"], 536)
+        audit_map = {r["dataset"]: r for r in audit}
+        self.assertEqual(audit_map["unesco_uis_sdg4"]["matched_rows"], 1)
+        self.assertEqual(audit_map["oecd_pisa_2022"]["matched_rows"], 2)
+
+    def test_apply_submission_metadata_anonymous_and_camera_ready(self) -> None:
+        mod = load_module("apply_meta", "scripts/apply_submission_metadata.py")
+        sample_qmd = (
+            '---\n'
+            'title: "Test"\n'
+            'author:\n'
+            '  - name: "Koichi Yamane"\n'
+            '    affiliation: "Independent Researcher, Japan"\n'
+            '    orcid: "0009-0007-8227-5727"\n'
+            '---\n\n'
+            '# References\n'
+        )
+        cff_meta = mod.parse_citation_cff(REPO_ROOT / "CITATION.cff")
+        anon = mod.apply_mode(sample_qmd, "anonymous", cff_meta)
+        self.assertEqual(mod.find_pii_leaks(anon), [])
+        self.assertIn("Anonymous Author", anon)
+
+        cam = mod.apply_mode(anon, "camera-ready", cff_meta)
+        self.assertIn("Koichi Yamane", cam)
+        self.assertIn("0009-0007-8227-5727", cam)
+        self.assertIn("netch-git", cam)
+
+    def test_r_script_and_prisma_verifier(self) -> None:
+        r_script = REPO_ROOT / "src" / "05_compute_effect_sizes_and_meta.R"
+        self.assertTrue(r_script.is_file())
+        r_text = r_script.read_text(encoding="utf-8")
+        self.assertIn("rma.mv", r_text)
+        self.assertIn("clubSandwich", r_text)
+        self.assertIn("selmodel", r_text)
+        self.assertIn("CR2", r_text)
+
+        mod = load_module("prisma_verify", "src/06_generate_prisma_and_verify_outputs.py")
+        with tempfile.TemporaryDirectory() as td:
+            issues = mod.verify_submission_outputs(Path(td), Path(td))
+            self.assertGreaterEqual(len(issues), len(mod.REQUIRED_TABLES))
 
     def test_openalex_build_params_includes_all_query_groups(self) -> None:
         mod = load_module("fetch_openalex", "src/01_fetch_openalex_pilot.py")

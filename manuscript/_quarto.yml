@@ -2,6 +2,8 @@ project:
   type: default
   output-dir: _output
 
+bibliography: references.bib
+
 execute:
   echo: false
   warning: false

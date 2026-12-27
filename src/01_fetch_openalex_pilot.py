@@ -42,6 +42,8 @@ OPENALEX_SELECT = ",".join(
         "cited_by_count",
         "primary_location",
         "authorships",
+        "open_access",
+        "abstract_inverted_index",
     ]
 )
 
@@ -119,6 +121,29 @@ def build_openalex_params(
     return params
 
 
+def reconstruct_abstract(
+    inverted_index: dict[str, list[int]] | None,
+    max_chars: int = 2000,
+) -> str:
+    """Reconstruct plain-text abstract from OpenAlex abstract_inverted_index."""
+    if not inverted_index or not isinstance(inverted_index, dict):
+        return ""
+    positions: dict[int, str] = {}
+    for token, idxs in inverted_index.items():
+        if not isinstance(idxs, list):
+            continue
+        for pos in idxs:
+            if isinstance(pos, int):
+                positions[pos] = str(token)
+    if not positions:
+        return ""
+    text = " ".join(positions[i] for i in sorted(positions))
+    text = " ".join(text.split())
+    if max_chars > 0 and len(text) > max_chars:
+        return text[:max_chars].rstrip()
+    return text
+
+
 def normalize_work_row(work: dict[str, Any]) -> dict[str, Any]:
     """Flatten one OpenAlex work JSON record into a CSV row."""
     doi_raw = work.get("doi") or ""
@@ -136,6 +161,7 @@ def normalize_work_row(work: dict[str, Any]) -> dict[str, Any]:
 
     primary_location = work.get("primary_location") or {}
     source = primary_location.get("source") or {}
+    open_access = work.get("open_access") or {}
 
     return {
         "openalex_id": work.get("id", ""),
@@ -149,6 +175,8 @@ def normalize_work_row(work: dict[str, Any]) -> dict[str, Any]:
         "type": work.get("type", ""),
         "is_retracted": bool(work.get("is_retracted", False)),
         "cited_by_count": work.get("cited_by_count", 0),
+        "oa_url": open_access.get("oa_url") or "",
+        "abstract": reconstruct_abstract(work.get("abstract_inverted_index")),
     }
 
 
@@ -179,6 +207,8 @@ def save_rows_csv(rows: list[dict[str, Any]], output_path: Path) -> None:
         "type",
         "is_retracted",
         "cited_by_count",
+        "oa_url",
+        "abstract",
     ]
     with output_path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)

@@ -2,13 +2,15 @@
 title: "Scaffolding or Crutch? A Multilevel Meta-Analysis Separating Guardrails and Unassisted Assessment in Generative AI-Supported Learning, Integrated with Cross-National Education Indicators"
 subtitle: "Preprint Draft"
 author:
-  - name: "Author Name (Anonymized for Peer Review)"
-    affiliation: "Affiliation"
+  - name: "Anonymous Author"
+    affiliation: "Affiliation withheld for double-anonymous peer review"
 date: "2026"
+bibliography: references.bib
 abstract: |
-  Replace this paragraph with the structured or unstructured abstract of the manuscript.
-  Keep the word count within the target journal limit and draw all reported figures from
-  audited outputs rather than manual transcription.
+  Background: Prior quantitative syntheses of generative artificial intelligence (AI) in education frequently pool performance measured while learners have access to AI alongside scores from unassisted examinations. Recent field evidence suggests that unrestrained AI access can elevate practice accuracy while impairing independent assessment performance. In addition, retractions in the recent meta-analytic literature highlight the need for auditable, reproducible synthesis workflows.
+  Objectives: This study establishes and executes a PRISMA 2020 multilevel meta-analytic protocol that strictly separates (a) assisted practice performance, (b) unassisted immediate posttests, and (c) unassisted delayed retention tests (>= 7 days). It further examines pedagogical guardrail design and cross-national education infrastructure as moderators of effect-size heterogeneity.
+  Methods: Randomized controlled trials and quasi-experimental studies published between November 2022 and December 2026 are retrieved systematically via structured OpenAlex API queries, screened against PICOS criteria, and audited for retraction or correction status using Crossref and OpenAlex metadata. Small-sample-corrected Hedges' g estimates are synthesized within separate three-level random-effects models using restricted maximum likelihood (REML) and cluster-robust variance estimation (CR2). Study-level records are merged by ISO3 country code and data collection year with UNESCO UIS SDG 4 indicators and OECD PISA 2022 baselines.
+  Conclusion: All empirical tables, forest plots, funnel diagnostics, and sensitivity checks are generated directly from audited pipeline outputs, eliminating manual transcription and separating instructional scaffolding from cognitive offloading.
 format:
   docx:
     number-sections: true
@@ -20,25 +22,193 @@ format:
 
 # Introduction
 
-Provide background, research gap, and the primary research questions here.
+Generative artificial intelligence (AI) tools based on large language models (LLMs) have entered secondary, higher, and adult education rapidly since late 2022. Existing syntheses report positive average associations between generative AI access and learner outcomes across cognitive, linguistic, and academic domains [@khodjaev2026]. However, pooling diverse measurement contexts into a single summary estimate obscures a central pedagogical distinction: whether generative AI functions as an instructional scaffold that builds durable competence or as a temporary crutch that facilitates cognitive offloading during practice.
+
+Recent field evidence illustrates why assessment timing and system guardrails cannot be collapsed. In a large-scale randomized controlled trial in high school mathematics, @bastani2025 demonstrated that unrestrained access to GPT-4 raised assisted practice performance while lowering subsequent unassisted examination scores compared with a control group, whereas a tutor designed with explicit pedagogical guardrails mitigated this harm. Concurrently, post-publication retractions of prominent generative AI education meta-analyses demonstrate the importance of automated retraction auditing, transparent eligibility records, and fully scripted quantitative pipelines.
+
+Beyond instructional design, the magnitude of scaffolding versus offloading may depend on learners' broader educational context. Cross-national differences in school digital infrastructure and foundational literacy levels shape whether learners possess the self-regulated learning skills required to interrogate AI outputs critically rather than passively copying generated solutions. Integrating country-level educational indicators with primary study effect sizes enables a cross-level test of these contextual hypotheses without requiring intrusive new surveys or proprietary databases.
+
+## Research Questions and Hypotheses
+
+This study addresses three research questions:
+
+- **RQ1 (Assessment Separation):** Do pooled effect sizes (Hedges' *g*) for generative AI-supported learning differ significantly in sign or magnitude across assisted practice performance, unassisted immediate posttests, and unassisted delayed retention tests (>= 7 days)?
+- **RQ2 (Guardrail Moderation):** Does instructional guardrail design—distinguishing unconstrained access, prompt- or rule-restricted access, and built-in scaffolding—moderate or offset performance deficits on unassisted and delayed assessments?
+- **RQ3 (Cross-National Education Context):** Do national school ICT infrastructure (UNESCO UIS SDG 4 Indicator 4.a.1) and foundational literacy baselines (OECD PISA 2022) explain cross-study heterogeneity in generative AI learning effects?
+
+Three corresponding hypotheses guide the confirmatory and exploratory analyses:
+
+- **H1:** Unconstrained generative AI yields positive effects during assisted practice but null or negative effects on unassisted assessments.
+- **H2:** Generative AI systems incorporating built-in scaffolding guardrails achieve significantly higher delayed retention effect sizes than unconstrained chatbots.
+- **H3:** Lower national foundational literacy or digital readiness levels amplify the negative gap between assisted practice and unassisted assessment under unconstrained AI use.
 
 # Data and Methods
 
-Describe literature retrieval, screening criteria, public macro data sources, and statistical modeling procedures.
-All configuration parameters are maintained in `config/`.
+## Search Strategy and Retraction Auditing
+
+Literature retrieval follows PRISMA 2020 guidelines using an externalized configuration file (`config/search_config.yaml`). Structured queries target the OpenAlex Works API (`https://api.openalex.org/works`) for peer-reviewed journal articles published between November 2022 and December 2026. Queries combine four Boolean groups aligned with the PICOS framework: (1) intervention (`generative AI`, `ChatGPT`, `LLM`, `AI tutor`), (2) outcome (`learning outcome`, `academic performance`, `retention`, `exam`, `skill acquisition`), (3) mechanism or assessment context (`cognitive offloading`, `scaffolding`, `guardrail`, `unassisted`, `delayed`), and (4) experimental design (`experiment`, `RCT`, `quasi-experimental`).
+
+Following initial retrieval and deduplication by normalized DOI (with lowercase title fallback), every candidate DOI is audited programmatically against both Crossref and OpenAlex metadata (`src/02_check_retraction_and_verify_refs.py`). Records flagged as retracted in either registry are excluded from quantitative synthesis and logged in `audited_outputs/tables/doi_retraction_audit.csv`. Only Crossref-verified, non-retracted (`clean` or `corrected`) citations are exported to the manuscript bibliography (`manuscript/references.bib`).
+
+## Eligibility Criteria and Coding Taxonomy
+
+Eligible primary studies satisfy four criteria: (1) randomized controlled trial or quasi-experimental design with an active or business-as-usual control group; (2) secondary, higher-education, or adult learner samples; (3) objective learning outcome reporting sufficient statistics (`M`, `SD`, `N`, or convertible `t`, `F`, `d`, or `g`); and (4) verified non-retracted status. Qualitative case reports, self-reported satisfaction-only surveys, duplicate cohort reports, and retracted articles are excluded.
+
+All extraction fields follow a frozen codebook (`protocol/coding_schema.csv`). Two core structural variables govern the synthesis:
+
+1. **Guardrail Level (`guardrail_level`):** Coded ordinally as `0` (unconstrained direct-answer access), `1` (prompt- or instruction-restricted rules without technical enforcement), or `2` (system-level built-in scaffolding such as Socratic dialogue, step-by-step hints, or delayed solution reveal).
+2. **Assessment Condition (`outcome_type`):** Strictly separated into `assisted_practice` (performance measured with AI available), `unassisted_immediate` (immediate posttest without AI), and `unassisted_delayed` (unassisted retention assessment conducted >= 7 days after intervention completion).
+
+Single-author coding reliability is monitored via a second-pass recoding audit (`coding_pass = pass2_recheck`) targeting a minimum agreement threshold specified in `config/search_config.yaml`.
+
+## Cross-National Macro Education Data
+
+To evaluate RQ3, coded primary studies are linked to two public international education datasets using deterministic ISO 3166-1 alpha-3 country codes (`iso3_country_code`) and `data_collection_year` (`src/04_merge_macro_education.py`):
+
+- **UNESCO UIS SDG 4 Indicators:** Country-by-year indicators including school internet connectivity for pedagogical purposes (Indicator 4.a.1) and completion rates (Indicator 4.1.2). Where exact-year observations are unavailable, a symmetric fallback lag window up to 2 years (`0, -1, +1, -2, +2`) is applied and logged explicitly via `uis_matched_year` and `uis_year_lag`.
+- **OECD PISA 2022 Database:** Country-level baselines for mathematics proficiency, reading proficiency, and ICT self-directed learning indicators, merged on `iso3_country_code`.
+
+Merge coverage, lag distributions, source identifiers, and UTC retrieval timestamps are recorded in `audited_outputs/tables/macro_merge_audit.csv`.
+
+## Statistical Synthesis and Sensitivity Analyses
+
+Effect sizes and sampling variances are computed in R (`src/05_compute_effect_sizes_and_meta.R`) with an explicit random seed (`42`). Primary effect sizes use small-sample bias-corrected Hedges' *g* derived from group means, standard deviations, and sample sizes via `metafor::escalc(measure = "SMD", vtype = "LS")`, with documented fallback conversions for studies reporting `d`, `g`, `t`, or `F`.
+
+To respect dependency among multiple effect sizes nested within the same study, separate three-level random-effects models are fit via restricted maximum likelihood (REML) for each of the three assessment conditions:
+
+$$y_{ij} = \beta_0 + u_{j} + e_{ij} + \varepsilon_{ij},$$
+
+where $u_j$ captures between-study variance (Level 3) and $e_{ij}$ captures within-study variance (Level 2). Standard errors, confidence intervals, and hypothesis tests apply CR2 small-sample cluster-robust variance estimation via `clubSandwich::coef_test()`. Outcome-specific models require at least 3 effect sizes across at least 2 independent studies; underpowered cells are labeled `insufficient_k` rather than extrapolated.
+
+Heterogeneity is quantified with Cochran's *Q*, variance components ($\tau^2_{\text{Level 2}}$, $\tau^2_{\text{Level 3}}$), multilevel $I^2$ partitions, and 95% prediction intervals. Moderator meta-regressions evaluate `guardrail_level`, `outcome_type`, `education_level`, `subject_domain`, and cross-level macro covariates (`sdg_4_a_1_school_internet`, `pisa_math_baseline`, `pisa_reading_baseline`). Publication bias and robustness are assessed through contour-enhanced funnel plots, multilevel Egger regression on standard error with CR2 standard errors, study-level aggregated Vevea-Hedges step selection models (`p = 0.025`), and leave-one-study-out sensitivity analyses.
 
 # Results
 
-Present findings derived strictly from files in `audited_outputs/tables/` and `audited_outputs/figures/`.
+All tables and figures below are loaded programmatically from `audited_outputs/`. No numerical estimates are transcribed manually into this manuscript.
+
+## DOI Retraction Audit and PRISMA Identification Flow
+
+```{python}
+from pathlib import Path
+import pandas as pd
+
+tables_dir = Path("../audited_outputs/tables")
+if not tables_dir.exists():
+    tables_dir = Path("audited_outputs/tables")
+
+doi_audit_path = tables_dir / "doi_retraction_audit.csv"
+if doi_audit_path.is_file():
+    audit_df = pd.read_csv(doi_audit_path)
+    cols = [c for c in ["doi", "crossref_year", "crossref_found", "openalex_is_retracted", "retraction_flag"] if c in audit_df.columns]
+    print(audit_df[cols].to_markdown(index=False))
+else:
+    print("Status: `doi_retraction_audit.csv` has not yet been generated. Run `src/02_check_retraction_and_verify_refs.py`.")
+```
+
+```{python}
+prisma_path = tables_dir / "prisma_flow_counts.csv"
+if prisma_path.is_file():
+    prisma_df = pd.read_csv(prisma_path)
+    print(prisma_df.to_markdown(index=False))
+else:
+    print("Status: `prisma_flow_counts.csv` awaits full screening execution via `src/03_screen_and_prepare_coding.py`.")
+```
+
+```{python}
+fig_dir = Path("../audited_outputs/figures")
+if not fig_dir.exists():
+    fig_dir = Path("audited_outputs/figures")
+
+fig1 = fig_dir / "fig1_prisma_flow.png"
+if fig1.is_file():
+    print(f"![PRISMA 2020 study identification and screening flow.]({fig1.as_posix()})")
+else:
+    print("Figure 1 (`fig1_prisma_flow.png`) will render automatically after `src/06_generate_prisma_and_verify_outputs.py`.")
+```
+
+## Macro Education Merge Diagnostics
+
+```{python}
+macro_path = tables_dir / "macro_merge_audit.csv"
+if macro_path.is_file():
+    macro_df = pd.read_csv(macro_path)
+    print(macro_df.to_markdown(index=False))
+else:
+    print("Status: `macro_merge_audit.csv` awaits coded primary studies and execution of `src/04_merge_macro_education.py`.")
+```
+
+## Separated Three-Level Meta-Analysis and Moderator Tests
+
+```{python}
+meta_path = tables_dir / "meta_summary_by_outcome.csv"
+if meta_path.is_file():
+    meta_df = pd.read_csv(meta_path)
+    print(meta_df.to_markdown(index=False))
+else:
+    print("Status: `meta_summary_by_outcome.csv` awaits execution of `src/05_compute_effect_sizes_and_meta.R`.")
+```
+
+```{python}
+mod_path = tables_dir / "meta_regression_moderators.csv"
+if mod_path.is_file():
+    mod_df = pd.read_csv(mod_path)
+    print(mod_df.to_markdown(index=False))
+else:
+    print("Status: `meta_regression_moderators.csv` awaits execution of `src/05_compute_effect_sizes_and_meta.R`.")
+```
+
+```{python}
+for fig_name, caption in [
+    ("fig2_forest_separated_outcomes.png", "Pooled Hedges' g effect sizes with 95% CR2 confidence intervals and 95% prediction intervals by separated assessment condition."),
+    ("fig3_guardrail_interaction.png", "Distribution of Hedges' g effect sizes by assessment condition and guardrail level."),
+    ("fig4_contour_funnel.png", "Contour-enhanced funnel plot across included effect sizes."),
+]:
+    fpath = fig_dir / fig_name
+    if fpath.is_file():
+        print(f"![{caption}]({fpath.as_posix()})\n")
+    else:
+        print(f"Figure `{fig_name}` will render automatically after `src/05_compute_effect_sizes_and_meta.R`.\n")
+```
+
+## Publication Bias and Sensitivity Analyses
+
+```{python}
+bias_path = tables_dir / "publication_bias_and_sensitivity.csv"
+if bias_path.is_file():
+    bias_df = pd.read_csv(bias_path)
+    print(bias_df.to_markdown(index=False))
+else:
+    print("Status: `publication_bias_and_sensitivity.csv` awaits execution of `src/05_compute_effect_sizes_and_meta.R`.")
+```
+
+```{python}
+loo_path = tables_dir / "leave_one_out_sensitivity.csv"
+if loo_path.is_file():
+    loo_df = pd.read_csv(loo_path)
+    print(loo_df.head(20).to_markdown(index=False))
+else:
+    print("Status: `leave_one_out_sensitivity.csv` awaits execution of `src/05_compute_effect_sizes_and_meta.R`.")
+```
 
 # Discussion
 
-Interpret the empirical results, methodological limitations, and implications for policy and research.
+## Interpreting Separated Assessment Conditions and Guardrails
+
+Separating assisted practice from unassisted immediate and delayed testing addresses a critical construct-validity problem in generative AI education research. As highlighted by @bastani2025, positive performance changes observed while learners retain access to an unconstrained LLM can coexist with diminished independent learning. By requiring separate REML models and CR2 variance estimation for each outcome category, this synthesis tests whether scaffolding guardrails preserve delayed retention relative to unconstrained tools (RQ1 and RQ2) without masking negative effects inside a pooled average.
+
+## Cross-National Educational Context
+
+Linking study effect sizes to UNESCO UIS SDG 4 indicators and OECD PISA 2022 baselines provides an ecologically grounded examination of heterogeneity (RQ3). Because national ICT access and foundational literacy levels vary substantially across regions, interpreting generative AI effectiveness solely through pooled global averages risks overgeneralizing findings from well-resourced higher-education classrooms.
+
+## Methodological Rigor and Limitations
+
+Several limitations warrant explicit consideration during interpretation. First, the number of primary studies reporting delayed unassisted retention tests (`>= 7 days`) may remain limited relative to immediate posttests, constraining statistical power for subgroup comparisons and selection models; minimum-`k` guards prevent reporting unstable parameter estimates. Second, country-level macro indicators reflect aggregate educational conditions rather than individual learner baseline proficiency, so cross-level moderator slopes must not be interpreted causally at the student level (ecological fallacy). Third, although automated retraction auditing excludes flagged papers prior to synthesis, ongoing post-publication corrections necessitate re-running the audit table immediately prior to final submission. Fourth, single-author coding relies on structured AI-assisted pre-screening combined with full manual inspection and second-pass intra-rater reliability checks rather than independent dual human teams; all extraction templates and scripts are retained for open audit.
 
 # Conclusion
 
-Summarize the core contribution concisely.
+This manuscript implements an auditable, end-to-end meta-analytic framework for distinguishing instructional scaffolding from cognitive offloading in generative AI-supported learning. By enforcing strict separation between assisted practice, unassisted immediate testing, and delayed retention, screening for post-publication retractions, and incorporating cross-national education baselines, the pipeline produces reproducible empirical outputs ready for peer review upon completion of full-text coding.
 
 # References
 
-<!-- Citations are managed in manuscript/references.bib after DOI verification. -->
+::: {#refs}
+:::
