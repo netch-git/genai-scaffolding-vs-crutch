@@ -42,6 +42,7 @@ def parse_citation_cff(cff_path: Path) -> dict[str, str]:
 
 def apply_mode(text: str, mode: str, cff_meta: dict[str, str]) -> str:
     """Replace the author block in YAML frontmatter according to mode."""
+    author_pattern = r"(?m)^author:\n(?:[ \t]+[^\n]*\n)+"
     if mode == "anonymous":
         new_author_block = (
             "author:\n"
@@ -49,7 +50,7 @@ def apply_mode(text: str, mode: str, cff_meta: dict[str, str]) -> str:
             '    affiliation: "Affiliation withheld for double-anonymous peer review"\n'
         )
         text = re.sub(
-            r"(?ms)^author:\n(?:[ \t]+.*\n)+",
+            author_pattern,
             new_author_block,
             text,
             count=1,
@@ -71,7 +72,7 @@ def apply_mode(text: str, mode: str, cff_meta: dict[str, str]) -> str:
             f"{orcid_line}"
         )
         text = re.sub(
-            r"(?ms)^author:\n(?:[ \t]+.*\n)+",
+            author_pattern,
             new_author_block,
             text,
             count=1,

@@ -240,18 +240,31 @@ class TestPreparationArtifacts(unittest.TestCase):
             '  - name: "Koichi Yamane"\n'
             '    affiliation: "Independent Researcher, Japan"\n'
             '    orcid: "0009-0007-8227-5727"\n'
+            'date: "2026"\n'
+            'format:\n'
+            '  docx:\n'
+            '    number-sections: true\n'
             '---\n\n'
+            '# Introduction\n\n'
+            'Body text preserved.\n\n'
             '# References\n'
         )
         cff_meta = mod.parse_citation_cff(REPO_ROOT / "CITATION.cff")
         anon = mod.apply_mode(sample_qmd, "anonymous", cff_meta)
         self.assertEqual(mod.find_pii_leaks(anon), [])
         self.assertIn("Anonymous Author", anon)
+        self.assertIn('date: "2026"', anon)
+        self.assertIn("format:", anon)
+        self.assertEqual(anon.count("---"), 2)
+        self.assertIn("Body text preserved.", anon)
+        self.assertIn("# References", anon)
 
         cam = mod.apply_mode(anon, "camera-ready", cff_meta)
         self.assertIn("Koichi Yamane", cam)
         self.assertIn("0009-0007-8227-5727", cam)
         self.assertIn("netch-git", cam)
+        self.assertEqual(cam.count("---"), 2)
+        self.assertIn("Body text preserved.", cam)
 
     def test_r_script_and_prisma_verifier(self) -> None:
         r_script = REPO_ROOT / "src" / "05_compute_effect_sizes_and_meta.R"
