@@ -99,6 +99,32 @@ class TestPreparationArtifacts(unittest.TestCase):
             "10.3389/feduc.2026.1971476",
         )
 
+    def test_openalex_build_params_includes_all_query_groups(self) -> None:
+        mod = load_module("fetch_openalex", "src/01_fetch_openalex_pilot.py")
+        cfg = {
+            "project": {"mode": "pilot"},
+            "literature_search": {
+                "publication_year_min": 2022,
+                "publication_month_min": 11,
+                "publication_year_max": 2026,
+                "query_terms": {
+                    "intervention": ["generative AI", "ChatGPT"],
+                    "outcome": ["learning outcome*"],
+                    "mechanism_context": ["scaffolding", "guardrail*"],
+                    "design": ["RCT", "quasi-experimental"],
+                },
+            },
+        }
+        params = mod.build_openalex_params(cfg, mode="pilot", per_page=20, page=1)
+        flt = params["filter"]
+        self.assertIn("from_publication_date:2022-11-01", flt)
+        self.assertIn("to_publication_date:2026-12-31", flt)
+        self.assertIn('"scaffolding"', flt)
+        self.assertIn('"guardrail"', flt)
+        self.assertIn('"RCT"', flt)
+        self.assertIn('"quasi-experimental"', flt)
+        self.assertIn(" AND ", flt)
+
 
 if __name__ == "__main__":
     unittest.main()

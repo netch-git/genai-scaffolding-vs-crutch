@@ -56,6 +56,14 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
         return yaml.safe_load(f)
 
 
+def _or_clause(terms: list[str]) -> str:
+    """Build a parenthesized OR expression for OpenAlex search filters."""
+    cleaned = [t.replace("*", "").strip() for t in terms if t and t.strip()]
+    if not cleaned:
+        return ""
+    return "(" + " OR ".join(f'"{t}"' for t in cleaned) + ")"
+
+
 def build_openalex_params(
     config: dict[str, Any],
     mode: str | None = None,
@@ -73,19 +81,23 @@ def build_openalex_params(
     from_date = f"{year_min:04d}-{month_min:02d}-01"
     to_date = f"{year_max:04d}-12-31"
 
-    # Structured filter avoiding ambiguous broad full-text search=
-    # Uses OpenAlex title_and_abstract.search filter clause combined with date & type filters.
-    intervention_terms = search_cfg.get("query_terms", {}).get("intervention", [])
-    outcome_terms = search_cfg.get("query_terms", {}).get("outcome", [])
-    intervention_expr = "|".join(f'"{t}"' for t in intervention_terms[:4])
-    outcome_expr = "|".join(f'"{t.replace("*", "")}"' for t in outcome_terms[:4])
+    # Combine all four PICOS-aligned query groups from config/search_config.yaml
+    query_terms = search_cfg.get("query_terms", {})
+    clauses = [
+        _or_clause(query_terms.get("intervention", [])),
+        _or_clause(query_terms.get("outcome", [])),
+        _or_clause(query_terms.get("mechanism_context", [])),
+        _or_clause(query_terms.get("design", [])),
+    ]
+    combined_query = " AND ".join(c for c in clauses if c)
 
     filters = [
         f"from_publication_date:{from_date}",
         f"to_publication_date:{to_date}",
         "type:article",
-        f"title_and_abstract.search:({intervention_expr}) ({outcome_expr})",
     ]
+    if combined_query:
+        filters.append(f"title_and_abstract.search:{combined_query}")
 
     effective_per_page = min(per_page, 25) if active_mode == "pilot" else min(per_page, 200)
     params: dict[str, str] = {
