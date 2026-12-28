@@ -1,0 +1,4 @@
+dataset,total_rows,matched_rows,match_rate,exact_year_matches,fallback_year_lag,lag_distribution,source_info,retrieved_at_utc
+unesco_uis_sdg_4_a_1_internet,46,39,0.8478,21,2,-2:10;-1:8;0:21,https://api.uis.unesco.org/api/public/data/indicators,2026-12-27T23:59:46Z
+unesco_uis_sdg_4_1_2_completion,46,31,0.6739,,2,,https://api.uis.unesco.org/api/public/data/indicators,2026-12-27T23:59:46Z
+oecd_pisa_2022,46,31,0.6739,,0,,data/raw/pisa_2022_country_baselines.csv (https://www.oecd.org/en/data/datasets/pisa-2022-database.html),2026-12-27T23:59:46Z

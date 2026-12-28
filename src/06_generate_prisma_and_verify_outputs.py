@@ -14,10 +14,13 @@ DEFAULT_PRISMA_FIG = REPO_ROOT / "audited_outputs" / "figures" / "fig1_prisma_fl
 
 REQUIRED_TABLES = [
     "doi_retraction_audit.csv",
+    "coding_audit_summary.csv",
     "prisma_flow_counts.csv",
     "macro_merge_audit.csv",
+    "study_characteristics_table.csv",
     "meta_summary_by_outcome.csv",
     "meta_regression_moderators.csv",
+    "sensitivity_design_subgroups.csv",
     "publication_bias_and_sensitivity.csv",
     "leave_one_out_sensitivity.csv",
 ]
@@ -52,10 +55,14 @@ def render_prisma_diagram(prisma_csv: Path, output_png: Path, dpi: int = 300) ->
     retracted = counts.get("retracted_excluded", 0)
     ta_excl = counts.get("title_abstract_excluded", 0)
     candidates = counts.get("full_text_candidates", 0)
+    ft_excl = counts.get("full_text_excluded", 0)
+    suppl = counts.get("supplementary_identified", 0)
+    included = counts.get("studies_included", 0)
+    effects = counts.get("effects_synthesized", 0)
 
-    fig, ax = plt.subplots(figsize=(8.5, 6.2), dpi=dpi)
-    ax.set_xlim(0, 10)
-    ax.set_ylim(0, 8)
+    fig, ax = plt.subplots(figsize=(9.2, 7.0), dpi=dpi)
+    ax.set_xlim(0, 10.6)
+    ax.set_ylim(0, 9.2)
     ax.axis("off")
 
     def draw_box(x: float, y: float, w: float, h: float, text: str, fc: str = "#eef3f8") -> None:
@@ -66,39 +73,58 @@ def render_prisma_diagram(prisma_csv: Path, output_png: Path, dpi: int = 300) ->
             boxstyle="round,pad=0.12,rounding_size=0.12",
             facecolor=fc,
             edgecolor="#1f4e78",
-            linewidth=1.4,
+            linewidth=1.35,
         )
         ax.add_patch(patch)
-        ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=9.5, color="#111111")
+        ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=8.8, color="#111111")
 
     def arrow(x1: float, y1: float, x2: float, y2: float) -> None:
         ax.annotate(
             "",
             xy=(x2, y2),
             xytext=(x1, y1),
-            arrowprops=dict(arrowstyle="->", color="#1f4e78", lw=1.4),
+            arrowprops=dict(arrowstyle="->", color="#1f4e78", lw=1.35),
         )
 
-    ax.text(5.0, 7.6, "PRISMA 2020 Study Identification and Screening Flow", ha="center", va="center", fontsize=12, fontweight="bold", color="#1f4e78")
+    ax.text(
+        5.3,
+        8.8,
+        "PRISMA 2020 Study Identification and Screening Flow",
+        ha="center",
+        va="center",
+        fontsize=12,
+        fontweight="bold",
+        color="#1f4e78",
+    )
 
-    draw_box(0.7, 6.0, 4.0, 1.0, f"Records identified via OpenAlex API\n(n = {identified})", fc="#dce6f1")
-    draw_box(5.7, 6.0, 3.6, 1.0, f"Duplicates removed\n(n = {dups})", fc="#f8f9fa")
-    arrow(4.82, 6.5, 5.58, 6.5)
+    draw_box(0.6, 7.2, 4.1, 1.0, f"Records identified via databases\n(OpenAlex, Crossref, PMC, arXiv; n = {identified})", fc="#dce6f1")
+    draw_box(5.7, 7.2, 4.2, 1.0, f"Duplicates removed\n(n = {dups})", fc="#f8f9fa")
+    arrow(4.82, 7.7, 5.58, 7.7)
 
-    draw_box(0.7, 4.2, 4.0, 1.0, f"Unique records screened\n(n = {screened})", fc="#dce6f1")
-    arrow(2.7, 5.88, 2.7, 5.32)
+    draw_box(0.6, 5.5, 4.1, 1.0, f"Unique records screened\n(n = {screened})", fc="#dce6f1")
+    arrow(2.65, 7.08, 2.65, 6.62)
 
-    draw_box(5.7, 4.2, 3.6, 1.0, f"Excluded: Retracted records\n(n = {retracted})", fc="#fdeaea")
-    arrow(4.82, 4.7, 5.58, 4.7)
+    draw_box(5.7, 5.5, 4.2, 1.0, f"Excluded: Retracted records\n(n = {retracted})", fc="#fdeaea")
+    arrow(4.82, 6.0, 5.58, 6.0)
 
-    draw_box(5.7, 2.4, 3.6, 1.0, f"Excluded: Title/Abstract PICOS\n(n = {ta_excl})", fc="#f8f9fa")
-    arrow(2.7, 4.08, 2.7, 3.52)
-    arrow(4.82, 2.9, 5.58, 2.9)
+    draw_box(0.6, 3.8, 4.1, 1.0, f"Full-text reports assessed\n(database; n = {candidates})", fc="#dce6f1")
+    draw_box(5.7, 3.8, 4.2, 1.0, f"Excluded: Title/Abstract PICOS\n(n = {ta_excl})", fc="#f8f9fa")
+    arrow(2.65, 5.38, 2.65, 4.92)
+    arrow(4.82, 4.55, 5.58, 4.55)
 
-    draw_box(0.7, 2.4, 4.0, 1.0, f"Full-text eligibility candidates\n(n = {candidates})", fc="#e2f0d9")
+    draw_box(5.7, 2.1, 4.2, 1.0, f"Excluded at full-text eligibility\n(n = {ft_excl}: no control, non-extractable,\nreview/protocol, or paywalled)", fc="#f8f9fa")
+    arrow(4.82, 3.9, 5.58, 2.7)
 
-    draw_box(0.7, 0.7, 4.0, 1.0, "Included in quantitative synthesis\n(see meta_summary_by_outcome.csv)", fc="#e2f0d9")
-    arrow(2.7, 2.28, 2.7, 1.82)
+    if suppl > 0:
+        draw_box(5.7, 0.5, 4.2, 1.0, f"Citation chasing & other sources\n(verified eligible; n = {suppl})", fc="#fff2cc")
+        arrow(5.58, 1.0, 4.82, 1.0)
+
+    if included > 0:
+        incl_text = f"Included in quantitative synthesis\n(studies = {included}; effect sizes k = {effects})"
+    else:
+        incl_text = "Included in quantitative synthesis\n(see meta_summary_by_outcome.csv)"
+    draw_box(0.6, 0.5, 4.1, 1.15, incl_text, fc="#e2f0d9")
+    arrow(2.65, 3.68, 2.65, 1.77)
 
     output_png.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_png, dpi=dpi, bbox_inches="tight", facecolor="white")

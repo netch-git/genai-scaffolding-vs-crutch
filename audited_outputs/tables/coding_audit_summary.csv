@@ -1,0 +1,13 @@
+metric,value,detail
+total_unique_studies,18,aldamen_2026;barcaui_2025;bastani_2025;bergh_2026;chen_2026_fpsyg;fischer_2025;frai_1788369;ka_2025;kestin_2025;mdpi_2227_16;mdpi_2673_144;melanou_2026;pmc_13002165;pmc_13295220;pmc_13531795;pmc_13732507;sezgunsay_2026;zhou_2026
+total_effect_sizes,46,All non-retracted with extractable stats
+total_countries,11,AUS;BRA;CHN;DEU;ESP;IND;JOR;THA;TUR;TWN;USA
+outcome_assisted_practice_k,6,studies=4
+outcome_unassisted_immediate_k,30,studies=15
+outcome_unassisted_delayed_k,10,studies=7
+guardrail_0_unconstrained_k,18,Direct-answer / open AI
+guardrail_1_prompt_restricted_k,6,Instruction / access restriction
+guardrail_2_builtin_scaffolding_k,22,Structured tutor / compulsory reflection
+design_RCT_k,18,studies=10
+design_quasi_experimental_k,28,studies=8
+pass2_recheck_rate,1.0,46/46 double-checked against source PDF/XML/HTML

@@ -1,0 +1,11 @@
+stage,count,notes
+identified,231,"OpenAlex (25), Crossref (140), PubMed/PMC (36), arXiv (30)"
+duplicates_removed,3,Deduplicated by normalized DOI or title
+records_screened,228,Unique database records screened
+retracted_excluded,1,Excluded due to retraction flag (OpenAlex/Crossref)
+title_abstract_excluded,163,Excluded at title/abstract PICOS keyword screen
+full_text_candidates,64,Database full-text candidates assessed
+full_text_excluded,52,"Excluded: no control group, perception-only, review/protocol, or unavailable/non-extractable M/SD/N"
+supplementary_identified,6,"Verified via citation chasing (Bastani 2025, Kestin 2025, Barcaui 2025, Fischer 2025, Bergh 2026)"
+studies_included,18,12 from database search + 6 from citation chasing/other
+effects_synthesized,46,Total effect sizes across 11 countries/economies

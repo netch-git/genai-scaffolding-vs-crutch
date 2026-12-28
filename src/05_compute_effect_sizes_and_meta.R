@@ -6,8 +6,10 @@
 #     [input_csv] [tables_dir] [figures_dir] [seed]
 #
 # Outputs (audited_outputs/tables/):
+#   - study_characteristics_table.csv
 #   - meta_summary_by_outcome.csv
 #   - meta_regression_moderators.csv
+#   - sensitivity_design_subgroups.csv
 #   - publication_bias_and_sensitivity.csv
 #   - leave_one_out_sensitivity.csv
 # Outputs (audited_outputs/figures/, 300 DPI):
@@ -70,8 +72,10 @@ df$n_control    <- num_col("n_control")
 df$m_control    <- num_col("m_control")
 df$sd_control   <- num_col("sd_control")
 df$alt_stat_value <- num_col("alt_stat_value")
+df$delayed_days <- num_col("delayed_days")
 df$guardrail_level <- suppressWarnings(as.integer(df$guardrail_level))
 df$sdg_4_a_1_school_internet <- num_col("sdg_4_a_1_school_internet")
+df$sdg_4_1_2_completion_rate <- num_col("sdg_4_1_2_completion_rate")
 df$pisa_math_baseline <- num_col("pisa_math_baseline")
 df$pisa_reading_baseline <- num_col("pisa_reading_baseline")
 df$effect_id <- seq_len(nrow(df))
@@ -137,13 +141,31 @@ if (nrow(df) == 0) {
   stop("No rows with computable Hedges' g and variance.", call. = FALSE)
 }
 
-# Helper to compute multilevel I^2 (Cheung 2014 / Nakagawa & Santos 2012 formulation)
+# Export study characteristics table (exact computed yi, vi, es_source)
+char_cols <- intersect(
+  c("study_id", "doi", "first_author", "pub_year", "iso3_country_code",
+    "study_design", "education_level", "subject_domain", "guardrail_level",
+    "outcome_type", "delayed_days", "n_treatment", "n_control",
+    "sdg_4_a_1_school_internet", "pisa_math_baseline", "pisa_reading_baseline",
+    "es_source"),
+  names(df)
+)
+char_df <- df[, char_cols, drop = FALSE]
+char_df$yi <- round(df$yi, 4)
+char_df$vi <- round(df$vi, 5)
+write.csv(char_df, file.path(tables_dir, "study_characteristics_table.csv"), row.names = FALSE)
+
+# Helper to compute multilevel I^2 (Cheung 2014 / Nakagawa & Santos 2012)
 compute_multilevel_i2 <- function(fit, vi) {
   k <- length(vi)
   if (k <= 1) return(list(i2_l2 = NA_real_, i2_l3 = NA_real_, i2_total = NA_real_))
   W <- diag(1 / vi)
   X <- model.matrix(fit)
-  P <- W - W %*% X %*% solve(t(X) %*% W %*% X) %*% t(X) %*% W
+  P <- tryCatch(
+    W - W %*% X %*% solve(t(X) %*% W %*% X) %*% t(X) %*% W,
+    error = function(e) NULL
+  )
+  if (is.null(P)) return(list(i2_l2 = NA_real_, i2_l3 = NA_real_, i2_total = NA_real_))
   vt <- (k - fit$p) / sum(diag(P))
   s2_l3 <- fit$sigma2[1]
   s2_l2 <- if (length(fit$sigma2) >= 2) fit$sigma2[2] else 0
@@ -158,7 +180,6 @@ compute_multilevel_i2 <- function(fit, vi) {
   )
 }
 
-# Helper to safely compute CR2 test
 safe_cr2 <- function(fit, cluster_vec) {
   tryCatch(
     coef_test(fit, vcov = "CR2", cluster = cluster_vec),
@@ -166,45 +187,33 @@ safe_cr2 <- function(fit, cluster_vec) {
   )
 }
 
-outcomes <- c("assisted_practice", "unassisted_immediate", "unassisted_delayed")
-summary_rows <- list()
-fitted_models <- list()
-bias_rows <- list()
-loo_rows <- list()
-
-for (oc in outcomes) {
-  sub <- df[df$outcome_type == oc, , drop = FALSE]
+fit_summary_row <- function(sub, label, outcome_col_name = "outcome_type") {
   k_eff <- nrow(sub)
   k_study <- length(unique(sub$study_id))
   if (k_eff < 3 || k_study < 2) {
-    summary_rows[[length(summary_rows) + 1]] <- data.frame(
-      outcome_type = oc, status = "insufficient_k", k_effects = k_eff, k_studies = k_study,
+    return(data.frame(
+      group = label, status = "insufficient_k", k_effects = k_eff, k_studies = k_study,
       estimate_g = NA_real_, se_cr2 = NA_real_, ci_lb = NA_real_, ci_ub = NA_real_,
       p_cr2 = NA_real_, pi_lb = NA_real_, pi_ub = NA_real_,
       Q = NA_real_, Q_p = NA_real_, tau2_level2 = NA_real_, tau2_level3 = NA_real_,
       I2_level2 = NA_real_, I2_level3 = NA_real_, I2_total = NA_real_,
       stringsAsFactors = FALSE
-    )
-    next
+    ))
   }
-
   fit <- tryCatch(
     rma.mv(yi = yi, V = vi, random = ~ 1 | study_id / effect_id, data = sub, method = "REML"),
     error = function(e) NULL
   )
   if (is.null(fit)) {
-    summary_rows[[length(summary_rows) + 1]] <- data.frame(
-      outcome_type = oc, status = "model_failed", k_effects = k_eff, k_studies = k_study,
+    return(data.frame(
+      group = label, status = "model_failed", k_effects = k_eff, k_studies = k_study,
       estimate_g = NA_real_, se_cr2 = NA_real_, ci_lb = NA_real_, ci_ub = NA_real_,
       p_cr2 = NA_real_, pi_lb = NA_real_, pi_ub = NA_real_,
       Q = NA_real_, Q_p = NA_real_, tau2_level2 = NA_real_, tau2_level3 = NA_real_,
       I2_level2 = NA_real_, I2_level3 = NA_real_, I2_total = NA_real_,
       stringsAsFactors = FALSE
-    )
-    next
+    ))
   }
-
-  fitted_models[[oc]] <- list(fit = fit, data = sub)
   cr2 <- safe_cr2(fit, sub$study_id)
   est <- as.numeric(fit$b[1])
   se_val <- if (!is.null(cr2)) as.numeric(cr2$SE[1]) else as.numeric(fit$se[1])
@@ -213,14 +222,12 @@ for (oc in outcomes) {
   t_crit <- qt(0.975, df = max(df_satt, 1))
   ci_lb <- est - t_crit * se_val
   ci_ub <- est + t_crit * se_val
-
   pred <- tryCatch(predict(fit), error = function(e) NULL)
   pi_lb <- if (!is.null(pred)) as.numeric(pred$pi.lb) else NA_real_
   pi_ub <- if (!is.null(pred)) as.numeric(pred$pi.ub) else NA_real_
-
   i2 <- compute_multilevel_i2(fit, sub$vi)
-  summary_rows[[length(summary_rows) + 1]] <- data.frame(
-    outcome_type = oc, status = "estimated", k_effects = k_eff, k_studies = k_study,
+  data.frame(
+    group = label, status = "estimated", k_effects = k_eff, k_studies = k_study,
     estimate_g = round(est, 4), se_cr2 = round(se_val, 4),
     ci_lb = round(ci_lb, 4), ci_ub = round(ci_ub, 4), p_cr2 = round(p_val, 5),
     pi_lb = round(pi_lb, 4), pi_ub = round(pi_ub, 4),
@@ -231,6 +238,20 @@ for (oc in outcomes) {
     I2_total = round(i2$i2_total, 2),
     stringsAsFactors = FALSE
   )
+}
+
+outcomes <- c("assisted_practice", "unassisted_immediate", "unassisted_delayed")
+summary_rows <- list()
+bias_rows <- list()
+loo_rows <- list()
+
+for (oc in outcomes) {
+  sub <- df[df$outcome_type == oc, , drop = FALSE]
+  srow <- fit_summary_row(sub, oc)
+  names(srow)[1] <- "outcome_type"
+  summary_rows[[length(summary_rows) + 1]] <- srow
+
+  if (srow$status != "estimated") next
 
   # Multilevel Egger's regression test (precision asymmetry)
   sub$sei <- sqrt(sub$vi)
@@ -324,10 +345,47 @@ write.csv(summary_df, file.path(tables_dir, "meta_summary_by_outcome.csv"), row.
 write.csv(bias_df, file.path(tables_dir, "publication_bias_and_sensitivity.csv"), row.names = FALSE)
 write.csv(loo_df, file.path(tables_dir, "leave_one_out_sensitivity.csv"), row.names = FALSE)
 
+# Sensitivity subgroup table: design (RCT vs quasi_experimental) & peer-reviewed only
+sens_rows <- list()
+if ("study_design" %in% names(df)) {
+  sens_rows[[length(sens_rows) + 1]] <- fit_summary_row(df[df$study_design == "RCT", , drop = FALSE], "design_RCT_all_outcomes")
+  sens_rows[[length(sens_rows) + 1]] <- fit_summary_row(df[df$study_design == "quasi_experimental", , drop = FALSE], "design_quasi_exp_all_outcomes")
+  sens_rows[[length(sens_rows) + 1]] <- fit_summary_row(
+    df[df$study_design == "RCT" & df$outcome_type %in% c("unassisted_immediate", "unassisted_delayed"), , drop = FALSE],
+    "design_RCT_unassisted_only"
+  )
+}
+if ("notes" %in% names(df)) {
+  is_preprint <- grepl("preprint|working paper|arxiv|iza dp", tolower(df$notes))
+  sens_rows[[length(sens_rows) + 1]] <- fit_summary_row(df[!is_preprint, , drop = FALSE], "peer_reviewed_only_all_outcomes")
+  sens_rows[[length(sens_rows) + 1]] <- fit_summary_row(
+    df[!is_preprint & df$outcome_type %in% c("unassisted_immediate", "unassisted_delayed"), , drop = FALSE],
+    "peer_reviewed_only_unassisted"
+  )
+}
+# Unassisted pooled sensitivity (binary assisted vs unassisted)
+sens_rows[[length(sens_rows) + 1]] <- fit_summary_row(
+  df[df$outcome_type %in% c("unassisted_immediate", "unassisted_delayed"), , drop = FALSE],
+  "pooled_unassisted_immediate_and_delayed"
+)
+# Guardrail-stratified unassisted summary
+for (gl in c(0, 1, 2)) {
+  sens_rows[[length(sens_rows) + 1]] <- fit_summary_row(
+    df[!is.na(df$guardrail_level) & df$guardrail_level == gl & df$outcome_type %in% c("unassisted_immediate", "unassisted_delayed"), , drop = FALSE],
+    sprintf("unassisted_guardrail_level_%d", gl)
+  )
+}
+sens_df <- do.call(rbind, sens_rows)
+names(sens_df)[1] <- "subset_label"
+write.csv(sens_df, file.path(tables_dir, "sensitivity_design_subgroups.csv"), row.names = FALSE)
+
 # Moderator meta-regressions (pooled and cross-level macro moderators)
 mod_specs <- list(
   list(name = "guardrail_level", formula = ~ factor(guardrail_level), col = "guardrail_level"),
   list(name = "outcome_type", formula = ~ factor(outcome_type), col = "outcome_type"),
+  list(name = "outcome_x_guardrail", formula = ~ factor(outcome_type) + factor(guardrail_level), col = "guardrail_level"),
+  list(name = "unassisted_by_guardrail", formula = ~ factor(guardrail_level), col = "guardrail_level",
+       subset_filter = df$outcome_type %in% c("unassisted_immediate", "unassisted_delayed")),
   list(name = "education_level", formula = ~ factor(education_level), col = "education_level"),
   list(name = "subject_domain", formula = ~ factor(subject_domain), col = "subject_domain"),
   list(name = "sdg_4_a_1_school_internet", formula = ~ sdg_4_a_1_school_internet, col = "sdg_4_a_1_school_internet"),
@@ -339,7 +397,8 @@ mod_rows <- list()
 for (spec in mod_specs) {
   col_name <- spec$col
   if (!col_name %in% names(df)) next
-  sub <- df[!is.na(df[[col_name]]) & df[[col_name]] != "", , drop = FALSE]
+  base_sub <- if (!is.null(spec$subset_filter)) df[spec$subset_filter, , drop = FALSE] else df
+  sub <- base_sub[!is.na(base_sub[[col_name]]) & base_sub[[col_name]] != "", , drop = FALSE]
   if (nrow(sub) < 5 || length(unique(sub$study_id)) < 3 || length(unique(sub[[col_name]])) < 2) {
     mod_rows[[length(mod_rows) + 1]] <- data.frame(
       moderator = spec$name, term = NA_character_, status = "insufficient_variation_or_k",
@@ -381,37 +440,53 @@ png(file.path(figures_dir, "fig2_forest_separated_outcomes.png"), width = 2400, 
 if (nrow(est_summary) > 0) {
   y_pos <- rev(seq_len(nrow(est_summary)))
   xlim_vals <- range(c(est_summary$ci_lb, est_summary$ci_ub, est_summary$pi_lb, est_summary$pi_ub, 0), na.rm = TRUE)
-  pad <- max(0.2, diff(xlim_vals) * 0.15)
-  par(mar = c(4.5, 11, 3, 2))
-  plot(est_summary$estimate_g, y_pos, pch = 18, cex = 1.6,
+  pad <- max(0.25, diff(xlim_vals) * 0.16)
+  par(mar = c(4.5, 12.5, 3, 2))
+  plot(est_summary$estimate_g, y_pos, pch = 18, cex = 1.7,
        xlim = c(xlim_vals[1] - pad, xlim_vals[2] + pad),
        ylim = c(0.5, nrow(est_summary) + 0.5),
-       yaxt = "n", ylab = "", xlab = "Hedges' g (95% CR2 CI; dashed = 95% PI)",
+       yaxt = "n", ylab = "", xlab = "Hedges' g (solid = 95% CR2 CI; dotted = 95% PI)",
        main = "Pooled Effect Sizes by Separated Assessment Condition")
   abline(v = 0, lty = 2, col = "gray40")
   for (i in seq_len(nrow(est_summary))) {
     if (!is.na(est_summary$pi_lb[i]) && !is.na(est_summary$pi_ub[i])) {
-      segments(est_summary$pi_lb[i], y_pos[i], est_summary$pi_ub[i], y_pos[i], lty = 3, lwd = 1.2, col = "gray50")
+      segments(est_summary$pi_lb[i], y_pos[i], est_summary$pi_ub[i], y_pos[i], lty = 3, lwd = 1.3, col = "gray50")
     }
-    segments(est_summary$ci_lb[i], y_pos[i], est_summary$ci_ub[i], y_pos[i], lwd = 2.2, col = "#1f4e78")
+    segments(est_summary$ci_lb[i], y_pos[i], est_summary$ci_ub[i], y_pos[i], lwd = 2.4, col = "#1f4e78")
+    text(est_summary$estimate_g[i], y_pos[i] + 0.22,
+         sprintf("g = %.2f [%.2f, %.2f]", est_summary$estimate_g[i], est_summary$ci_lb[i], est_summary$ci_ub[i]),
+         cex = 0.78, col = "#1f4e78")
   }
-  points(est_summary$estimate_g, y_pos, pch = 18, cex = 1.8, col = "#1f4e78")
-  axis(2, at = y_pos, labels = sprintf("%s\n(k=%d, s=%d)", est_summary$outcome_type, est_summary$k_effects, est_summary$k_studies), las = 1, cex.axis = 0.85)
+  points(est_summary$estimate_g, y_pos, pch = 18, cex = 1.9, col = "#1f4e78")
+  label_map <- c(
+    assisted_practice = "Assisted practice",
+    unassisted_immediate = "Unassisted immediate",
+    unassisted_delayed = "Unassisted delayed (>=7d)"
+  )
+  pretty_labels <- sprintf("%s\n(k=%d, s=%d)", ifelse(est_summary$outcome_type %in% names(label_map), label_map[est_summary$outcome_type], est_summary$outcome_type), est_summary$k_effects, est_summary$k_studies)
+  axis(2, at = y_pos, labels = pretty_labels, las = 1, cex.axis = 0.85)
 } else {
   plot.new()
   text(0.5, 0.5, "Insufficient k across separated outcomes to render forest plot.", cex = 1.1)
 }
 dev.off()
 
-# Figure 3: Guardrail x outcome scatter/box summary
-png(file.path(figures_dir, "fig3_guardrail_interaction.png"), width = 2400, height = 1500, res = 300)
+# Figure 3: Guardrail x outcome boxplot with jittered points
+png(file.path(figures_dir, "fig3_guardrail_interaction.png"), width = 2500, height = 1600, res = 300)
 sub_g <- df[!is.na(df$guardrail_level) & df$outcome_type %in% outcomes, , drop = FALSE]
 if (nrow(sub_g) > 0) {
-  sub_g$group_label <- paste0(sub_g$outcome_type, "\nG", sub_g$guardrail_level)
-  par(mar = c(6.5, 4.5, 3, 2))
-  boxplot(yi ~ group_label, data = sub_g, las = 2, col = "#dce6f1",
+  short_oc <- c(assisted_practice = "Assisted", unassisted_immediate = "Immediate", unassisted_delayed = "Delayed")
+  sub_g$group_label <- sprintf("%s\nG%d", short_oc[sub_g$outcome_type], sub_g$guardrail_level)
+  ord_levels <- as.vector(outer(c("Assisted", "Immediate", "Delayed"), c(0, 1, 2), function(a, b) sprintf("%s\nG%d", a, b)))
+  ord_levels <- ord_levels[ord_levels %in% unique(sub_g$group_label)]
+  sub_g$group_label <- factor(sub_g$group_label, levels = ord_levels)
+  par(mar = c(5.5, 4.5, 3.2, 1.8))
+  boxplot(yi ~ group_label, data = sub_g, las = 1, col = "#dce6f1", border = "#1f4e78",
+          outline = FALSE, ylim = range(sub_g$yi, 0, na.rm = TRUE) + c(-0.15, 0.2),
           ylab = "Hedges' g", xlab = "",
           main = "Effect Sizes by Assessment Condition and Guardrail Level")
+  stripchart(yi ~ group_label, data = sub_g, vertical = TRUE, method = "jitter",
+             pch = 16, cex = 0.8, col = rgb(0.12, 0.31, 0.47, 0.65), add = TRUE)
   abline(h = 0, lty = 2, col = "gray40")
 } else {
   plot.new()
@@ -426,7 +501,7 @@ all_fit <- tryCatch(
   error = function(e) NULL
 )
 if (!is.null(all_fit)) {
-  funnel(all_fit, level = c(90, 95, 99), shade = c("white", "gray75", "gray55"),
+  funnel(all_fit, level = c(90, 95, 99), shade = c("white", "gray80", "gray60"),
          refline = 0, legend = TRUE, xlab = "Hedges' g",
          main = "Contour-Enhanced Funnel Plot (All Included Effects)")
 } else {
@@ -435,4 +510,5 @@ if (!is.null(all_fit)) {
 }
 dev.off()
 
-cat(sprintf("[OK] Saved meta-analysis tables to %s and 300 DPI figures to %s\n", tables_dir, figures_dir))
+cat(sprintf("[OK] Saved %d effect sizes (%d studies) tables to %s and 300 DPI figures to %s\n",
+            nrow(df), length(unique(df$study_id)), tables_dir, figures_dir))

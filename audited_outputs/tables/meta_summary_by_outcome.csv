@@ -1,0 +1,4 @@
+"outcome_type","status","k_effects","k_studies","estimate_g","se_cr2","ci_lb","ci_ub","p_cr2","pi_lb","pi_ub","Q","Q_p","tau2_level2","tau2_level3","I2_level2","I2_level3","I2_total"
+"assisted_practice","estimated",6,4,1.1534,0.1881,0.387,1.9198,0.02215,0.173,2.1338,54.8218,0,0.20613,0,89.74,0,89.74
+"unassisted_immediate","estimated",30,15,0.5533,0.1715,0.1852,0.9214,0.00615,-0.7774,1.884,327.9992,0,0.05826,0.37322,12.73,81.56,94.29
+"unassisted_delayed","estimated",10,7,0.7887,0.3228,-0.0058,1.5833,0.05123,-0.9663,2.5438,125.127,0,0.20488,0.49232,27.54,66.18,93.73

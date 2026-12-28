@@ -1,0 +1,7 @@
+"outcome_type","test_name","status","estimate","se","p_value","notes"
+"assisted_practice","multilevel_egger_sei","estimated",2.9324,0.4818,0.06457,"Slope on standard error (CR2 RVE)"
+"assisted_practice","vevea_hedges_stepfun_0.025","insufficient_k",NA,NA,NA,"Requires >= 5 aggregated studies"
+"unassisted_immediate","multilevel_egger_sei","estimated",1.6328,2.5281,0.5439,"Slope on standard error (CR2 RVE)"
+"unassisted_immediate","vevea_hedges_stepfun_0.025","estimated",0.821,0.2444,0.00078,"Study-level aggregated one-tailed p=0.025 step selection model"
+"unassisted_delayed","multilevel_egger_sei","estimated",0.2115,1.669,0.91038,"Slope on standard error (CR2 RVE)"
+"unassisted_delayed","vevea_hedges_stepfun_0.025","estimated",0.5129,0.5861,0.38152,"Study-level aggregated one-tailed p=0.025 step selection model"

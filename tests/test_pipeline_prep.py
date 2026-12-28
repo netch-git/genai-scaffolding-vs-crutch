@@ -228,7 +228,8 @@ class TestPreparationArtifacts(unittest.TestCase):
         self.assertEqual(merged[1]["sdg_4_a_1_school_internet"], "")
         self.assertEqual(merged[1]["pisa_math_baseline"], 536)
         audit_map = {r["dataset"]: r for r in audit}
-        self.assertEqual(audit_map["unesco_uis_sdg4"]["matched_rows"], 1)
+        self.assertEqual(audit_map["unesco_uis_sdg_4_a_1_internet"]["matched_rows"], 1)
+        self.assertEqual(audit_map["unesco_uis_sdg_4_1_2_completion"]["matched_rows"], 1)
         self.assertEqual(audit_map["oecd_pisa_2022"]["matched_rows"], 2)
 
     def test_apply_submission_metadata_anonymous_and_camera_ready(self) -> None:
@@ -276,9 +277,43 @@ class TestPreparationArtifacts(unittest.TestCase):
         self.assertIn("CR2", r_text)
 
         mod = load_module("prisma_verify", "src/06_generate_prisma_and_verify_outputs.py")
+        self.assertIn("study_characteristics_table.csv", mod.REQUIRED_TABLES)
+        self.assertIn("sensitivity_design_subgroups.csv", mod.REQUIRED_TABLES)
         with tempfile.TemporaryDirectory() as td:
             issues = mod.verify_submission_outputs(Path(td), Path(td))
             self.assertGreaterEqual(len(issues), len(mod.REQUIRED_TABLES))
+
+    def test_audit_v3_strict_rules(self) -> None:
+        mod = load_module("audit_manuscript", "scripts/audit_manuscript.py")
+        bad_doc = (
+            '---\n'
+            'title: "Scaffolding or Crutch: A Study"\n'
+            'abstract: |\n'
+            '  We delve into our findings. Furthermore, this offers valuable insights.\n'
+            '---\n\n'
+            'Moreover, our results underscore the tapestry of learning.\n'
+        )
+        rep = mod.audit_text(bad_doc, max_abstract_words=250, min_abstract_words=150)
+        self.assertTrue(rep["has_colon_title"])
+        self.assertGreaterEqual(rep["we_our_hits"], 3)
+        self.assertIn("delve", rep["focal_hits"])
+        self.assertIn("valuable_insights", rep["implication_hits"])
+        self.assertIn("furthermore", rep["banned_hits"])
+        self.assertIn("moreover", rep["banned_hits"])
+        self.assertTrue(rep["abstract_issues"])
+
+    def test_uis_api_parser_priority(self) -> None:
+        mod = load_module("merge_macro", "src/04_merge_macro_education.py")
+        idx: dict = {}
+        recs_primary = [{"geoUnit": "TUR", "year": 2023, "value": 95.123}]
+        recs_fallback = [{"geoUnit": "TUR", "year": 2023, "value": 80.0}, {"geoUnit": "DEU", "year": 2023, "value": 99.5}]
+        a1 = mod.parse_uis_api_records(recs_primary, "sdg_4_a_1_school_internet", "SCHBSP.2T3.WINTERN", idx)
+        a2 = mod.parse_uis_api_records(recs_fallback, "sdg_4_a_1_school_internet", "SCHBSP.3.WINTERN", idx)
+        self.assertEqual(a1, 1)
+        self.assertEqual(a2, 1)
+        self.assertEqual(idx[("TUR", 2023)]["sdg_4_a_1_school_internet"], 95.12)
+        self.assertEqual(idx[("TUR", 2023)]["sdg_4_a_1_indicator_code"], "SCHBSP.2T3.WINTERN")
+        self.assertEqual(idx[("DEU", 2023)]["sdg_4_a_1_indicator_code"], "SCHBSP.3.WINTERN")
 
     def test_openalex_build_params_includes_all_query_groups(self) -> None:
         mod = load_module("fetch_openalex", "src/01_fetch_openalex_pilot.py")

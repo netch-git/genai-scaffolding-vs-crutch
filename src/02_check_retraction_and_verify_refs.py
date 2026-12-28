@@ -132,7 +132,13 @@ def audit_single_doi(doi: str) -> dict[str, Any]:
         errors.append(f"openalex:{exc}")
 
     update_text = result["crossref_update_types"]
-    if result["openalex_is_retracted"] is True or "retraction" in update_text:
+    title_lower = str(result.get("crossref_title") or "").strip().lower()
+    if (
+        result["openalex_is_retracted"] is True
+        or "retraction" in update_text
+        or title_lower.startswith("retracted article:")
+        or title_lower.startswith("retracted:")
+    ):
         result["retraction_flag"] = "retracted"
     elif "correction" in update_text or "erratum" in update_text or "corrigendum" in update_text:
         result["retraction_flag"] = "corrected"
